@@ -1,19 +1,62 @@
-# Upgrade Scope
+# Cloudflare Apps
 
-> **Upgrade-impact analysis for your code.**
-> Dependabot tells you a dep _can_ upgrade. Snyk tells you if it's a _security_ risk. Upgrade Scope tells you **which lines of your code** will break — with `file:line` precision, before you open the PR.
+> Monorepo for two separate Cloudflare-facing apps:
+> `Upgrade Scope` and `HN Watcher`.
 >
-> **Naming note:** the product name in docs is now `Upgrade Scope`. Local filesystem paths, package IDs, and service identifiers now use `upgrade-scope`. The GitHub repository slug is still `context-index` until the remote rename succeeds.
+> Naming note: the GitHub repository slug is `cloudflare-apps`. The current public
+> Upgrade Scope Pages URL is still `https://context-index.pages.dev/`.
 
-![status](https://img.shields.io/badge/status-Phase%201%20in%20progress-orange)
+![upgrade-scope-status](https://img.shields.io/badge/upgrade--scope-Phase%201%20in%20progress-orange)
 ![stack](https://img.shields.io/badge/stack-Go%20%C2%B7%20Postgres%20%C2%B7%20tree--sitter%20%C2%B7%20React%20%C2%B7%20Cloudflare-blue)
 ![llm](https://img.shields.io/badge/LLM%20on%20hot%20path-none-brightgreen)
 
----
+## App Index
 
-## The 15-second demo
+### 1. Upgrade Scope
 
-```
+- path: `apps/upgrade-scope/`
+- purpose: deterministic upgrade-impact analysis for real repositories
+- current public URL: `https://context-index.pages.dev/`
+- current state: core repo ingest, impact report flow, and Pages Access front door are implemented
+- start here:
+  - `apps/upgrade-scope/backend/internal/`
+  - `apps/upgrade-scope/functions/`
+  - `apps/upgrade-scope/frontend/src/App.tsx`
+  - `docs/pitch.md`
+  - `docs/demo.md`
+  - `implementation_plan_mvp.md`
+
+### 2. HN Watcher
+
+- path: `apps/hn-watcher/`
+- purpose: publish the local Hacker News watcher archive as a static Pages app
+- source of truth: `~/.codex/automations/hackernews-watchers`
+- current mechanism: fingerprint archive content, rebuild static site, deploy to Cloudflare Pages
+- start here:
+  - `apps/hn-watcher/README.md`
+  - `apps/hn-watcher/scripts/sync-content.mjs`
+  - `scripts/publish-hn-watchers.sh`
+  - `scripts/run-hn-publish-service.sh`
+
+## App 1 - Upgrade Scope
+
+> Upgrade-impact analysis for your code.
+> Dependabot tells you a dep can upgrade. Snyk tells you if it is a security
+> risk. Upgrade Scope tells you which lines of your code will break, with
+> `file:line` precision, before you open the PR.
+
+### Why it exists
+
+See [`docs/pitch.md`](docs/pitch.md) for the full problem statement. TL;DR:
+Dependabot generates upgrade PRs, Snyk flags security issues, and neither tells
+you which lines of your application code are likely to break before you merge.
+Release notes are prose, `grep` is the status quo, and LLM upgrade assistants
+are weakest exactly where precision matters. The product wedge here is a
+deterministic pipeline backed by source parsing and Postgres.
+
+### The 15-second demo
+
+```text
 $ open the current public URL
 
 ┌─────────────────────────────────────────────────────────────┐
@@ -45,30 +88,9 @@ $ open the current public URL
   Total effort: ~15 files to touch. Estimated: 2-3 hours.
 ```
 
-That's the product. Everything below is how it's built.
+### How it works
 
----
-
-## Why this exists
-
-See [`docs/pitch.md`](docs/pitch.md) for the full problem statement. TL;DR: Dependabot generates upgrade PRs; Snyk flags security issues; nothing tells you which lines of your actual code will break before you merge. Release notes are prose, `grep` is the status quo, and LLM "upgrade assistants" hallucinate exactly when it matters. There's a clean, deterministic gap here — and tree-sitter + Postgres can fill it.
-
----
-
-## Repo composition
-
-This repository contains two separate apps:
-
-- `apps/upgrade-scope/` is the current filesystem path for the Upgrade Scope app described in this README.
-- `apps/hn-watcher/` is a separate Cloudflare Pages app that publishes a Hacker News watcher archive.
-
-They share some operational tooling and Cloudflare edge auth helpers, but `hn-watcher` is not part of the Upgrade Scope dependency-analysis runtime, data model, or product scope.
-
----
-
-## How it works
-
-```
+```text
   ┌────────────┐   paste repo URL   ┌──────────────┐    clone + parse    ┌──────────────────┐
   │  Browser   │───────────────────▶│  Cloudflare  │────────────────────▶│   OCI VM         │
   │ React SPA  │                    │  Pages + CF  │                     │ ─────────────── │
@@ -88,43 +110,77 @@ They share some operational tooling and Cloudflare edge auth helpers, but `hn-wa
                                            │  richer extractor planned
                                            ▼
                                   ┌─────────────────┐
-                                  │  api_changes    │  (removed, renamed, signature_change,
-                                  │     table       │   deprecated — one row per changed symbol)
+                                  │  api_changes    │  removed, renamed,
+                                  │     table       │  signature_change,
+                                  │                 │  deprecated
                                   └─────────────────┘
 ```
 
-Two pipelines feed one JOIN:
+Two deterministic pipelines feed one JOIN.
 
-## Auth boundary
+### Access boundary
 
-Cloudflare Access is the intended auth layer for the Pages front door.
+Cloudflare Access is the auth layer for the Pages front door.
 
-- `apps/upgrade-scope/functions/_middleware.ts` validates the Access JWT at the edge when `CF_ACCESS_TEAM_DOMAIN` and `CF_ACCESS_AUD` are configured.
-- `apps/upgrade-scope/functions/api/[[path]].ts` strips spoofable auth headers from the browser request, then authenticates the BFF-to-origin hop with either an Access service token or a Pages BFF shared secret.
-- The proxy forwards the authenticated user identity to origin as `X-Upgrade-Scope-User-Email`, `X-Upgrade-Scope-User-Subject`, and `X-Upgrade-Scope-Auth-Type` for audit/logging. When using the shared-secret path, the backend sees `auth_type=bff`.
-- `REQUIRE_AUTH=true` on the backend makes repo ingest, impact, and fallback search reject unauthenticated requests; `/api/v1/session` still reports whether auth is required.
-- If the Access env vars are unset, middleware bypasses user login so local development still works. The shared-secret path still protects the origin hop from direct browser access.
+Current verification as of 2026-04-16:
 
-This follows Cloudflare's recommended split: user auth at Access, machine auth with service tokens.
+- unauthenticated requests to `https://context-index.pages.dev/` redirect to
+  `zyingfei.cloudflareaccess.com`
+- unauthenticated requests to
+  `https://context-index.pages.dev/api/v1/search` also redirect through Access
+- `/.well-known/cloudflare-access-protected-resource/` reports `protected: true`
+- this audit did not re-run a full post-login session through the Pages BFF
 
-### Pipeline A — Release-note → structured `api_changes`
+Repo-side auth contract:
 
-Current implementation: the poller syncs a curated knowledge base for the demo path today. It fetches the Next.js and urllib3 release/migration material, stores it in Postgres, and writes deterministic `api_changes` rows with seeded extraction logic.
+- `apps/upgrade-scope/functions/_middleware.ts` validates the Access JWT at the
+  edge when `CF_ACCESS_TEAM_DOMAIN` and `CF_ACCESS_AUD` are configured
+- `apps/upgrade-scope/functions/api/[[path]].ts` strips spoofable auth headers
+  from the browser request, then authenticates the BFF-to-origin hop with
+  either an Access service token or a Pages BFF shared secret
+- the proxy forwards the authenticated user identity to origin as
+  `X-Upgrade-Scope-User-Email`, `X-Upgrade-Scope-User-Subject`, and
+  `X-Upgrade-Scope-Auth-Type`
+- `REQUIRE_AUTH=true` on the backend makes repo ingest, impact, and fallback
+  search reject unauthenticated requests
+- if the Access env vars are unset, middleware bypasses user login so local
+  development still works
 
-Planned target shape: release notes flow through a richer tree-sitter-markdown extractor plus per-project adapters, but that is not what is currently implemented in repo.
+This follows Cloudflare's recommended split: user auth at Access, machine auth
+with service tokens.
 
-The output is one row per changed symbol: `(dep, version, symbol, change_type, detail, source_url)`. No LLM calls. Fully reproducible. `cat` the table and verify it by eye.
+### Release-note pipeline
 
-### Pipeline B — Repo source → flat `code_symbols`
+Current implementation:
+
+- the poller syncs a curated knowledge base for the demo path today
+- it fetches the Next.js and urllib3 release and migration material
+- it stores that source material in Postgres
+- it writes deterministic `api_changes` rows with seeded extraction logic
+
+Planned target shape:
+
+- release notes flow through a richer tree-sitter-markdown extractor
+- per-project adapters replace today's narrower seeded logic
+
+The current output is one row per changed symbol:
+`(dep, version, symbol, change_type, detail, source_url)`.
+
+### Repo-source pipeline
 
 The user pastes a GitHub URL. The backend:
 
-1. Shallow-clones the repo (depth=1 with filtered clone when available)
-2. Parses manifests and source files with a deterministic heuristic extractor
-3. Extracts function calls, imports, type references, and JSX component usage as rows in `code_symbols`
-4. Also parses dependency manifests to know which deps this repo actually uses
+1. Shallow-clones the repo.
+2. Parses manifests and source files with a deterministic heuristic extractor.
+3. Extracts function calls, imports, type references, and JSX component usage
+   as rows in `code_symbols`.
+4. Parses dependency manifests to determine which deps the repo actually uses.
 
-We do **not** do full TypeScript type resolution. We match on symbol name + import path. This is the known trade-off: false positives from symbol collisions are possible. The planned tree-sitter-based parser is documented in the implementation plan, but the current repo is still using the lighter-weight heuristic extractor.
+The current implementation does not do full TypeScript type resolution. Matching
+is based on symbol name plus import path. That keeps the pipeline explainable,
+but it can still produce false positives on symbol collisions. The planned
+tree-sitter-based parser is documented in the implementation plan and is not
+fully landed yet.
 
 ### The JOIN
 
@@ -136,30 +192,21 @@ JOIN api_changes ac
  AND cs.import_path LIKE ac.dep || '%'
 WHERE cs.repo_id = $1
   AND ac.dep = $2
-  AND ac.version > $3  -- current version
-  AND ac.version <= $4  -- target version
+  AND ac.version > $3
+  AND ac.version <= $4
 ORDER BY ac.change_type, cs.file;
 ```
 
-That's the whole query. Fast, inspectable, explainable.
+That is the core query: fast, inspectable, and explainable.
 
 ### The fallback
 
-When the impact report is empty (or the confidence is low), the same page offers a **Postgres FTS search** over the raw release notes — `websearch_to_tsquery` + `ts_rank_cd` + `ts_headline`. Deterministic search over prose, as a safety net under the structured analysis.
+When the impact report is empty or low-confidence, the same page offers a
+Postgres FTS search over raw release notes using `websearch_to_tsquery`,
+`ts_rank_cd`, and `ts_headline`. It is still deterministic, but it falls back
+to prose instead of structured symbol matches.
 
----
-
-## The parts worth reading in the code
-
-- `apps/upgrade-scope/backend/internal/` — backend ingest, analysis, and serving logic
-- `apps/upgrade-scope/functions/` — the Pages Functions BFF and Access front door
-- `apps/upgrade-scope/frontend/src/App.tsx` — the upgrade-report UI
-- `packages/edge-auth/` — shared Cloudflare Pages Access middleware helper
-- `infra/tunnel/` — Cloudflare Tunnel config (no inbound ports)
-
----
-
-## Quickstart (local)
+### Local quickstart
 
 ```bash
 # 1. start postgres + run migrations
@@ -170,125 +217,230 @@ make migrate
 cd apps/upgrade-scope/backend && go run ./cmd/api
 
 # 3. sync the current knowledge base for the demo path
-make poll           # syncs current release-note knowledge into release_notes/api_changes
+make poll
 
 # 4. start the frontend
 cd ../frontend && npm install && npm run dev
 
 # 5. open and try the golden demo path
 open http://localhost:5173
-# paste: https://github.com/t3-oss/create-t3-app
-# pick:  next  →  15.0.0
-# click: Analyze upgrade
 ```
 
-See [`docs/demo.md`](docs/demo.md) for the 2-minute interview walkthrough.
+Try:
 
----
+- repo: `https://github.com/t3-oss/create-t3-app`
+- dependency: `next`
+- target: `15.0.0`
 
-## Scope — phased, not cut
+See [`docs/demo.md`](docs/demo.md) for the 2-minute walkthrough.
 
-Nothing in the research + detailed plan is dropped. Phase 1 now ships the core demo end-to-end on the live origin/tunnel footprint; Phase 2 is the operability pass and final front-door hardening on top of that footprint.
+### Current status
 
-The scope lock is explicit:
+Current state:
 
-- **Committed plan**: Phase 1 + Phase 2 only, 17 working days total
-- **Committed product**: TypeScript/JavaScript + npm only
-- **Committed demo**: Next 14.2.3 → 15.0.0 on `t3-oss/create-t3-app`
-- **Committed hot path**: deterministic only, no LLM
+- repo ingest, impact analysis, source-derived dependency and version selection,
+  and the FTS fallback are implemented in the current codebase
+- the live Pages front door at `https://context-index.pages.dev/` is verified
+  as Cloudflare Access-protected
+- the post-login Pages/BFF flow was not re-verified in this audit
 
-> Status note: the public demo currently runs on the origin container behind Cloudflare Tunnel. The Cloudflare Pages / Pages Functions / Access front door is scaffolded in-repo, but it is not yet the default live path.
+Still open:
 
-### Phase 1 — Product + edge + platform baseline (days 1–14)
+- tree-sitter-backed release-note poller and structured extractor pipeline
+- tree-sitter-backed TS/JS symbol extraction
+- authenticated end-to-end verification of the Pages plus Pages Functions BFF
+  flow behind Cloudflare Access
+- verified K3s, Postgres, and origin deployment evidence for the public demo
+  path
+- CI/CD, backups, metrics, and load baseline
+- incremental multi-hop upgrade analysis across intermediate versions
 
-- ✅ **Schema + API scaffold**: migrations, backend endpoints, and health/session/report surfaces are implemented
-- ✅ **Impact query + FTS fallback**: the JOIN and Postgres search path are implemented
-- ✅ **SPA core flow**: paste-repo, dependency picker, target version, and grouped impact report are implemented
-- ⚠ **Current extractor path**: curated knowledge-base sync plus deterministic seeded extraction rules for the demo path
-- ⚠ **Current ingest path**: deterministic heuristic parser today; tree-sitter-based parser still planned
-- ⚠ **Deploy status**: repo config/manifests exist for Cloudflare Pages, Access, Tunnel, and K3s, but the live production footprint was not re-verified in the latest doc audit
+### Plan and roadmap
 
-### Phase 2 — Ops hardening (days 15–17)
+Nothing in the research or detailed plan is dropped. The current phasing is:
 
-- 🔜 **CD pipeline**: GHCR image push on merge → `kubectl rollout` via Tailscale → zero-downtime + tested rollback
-- 🔜 **Nightly `pg_dump`** → OCI Object Storage with 7-day retention + tested restore drill
-- 🔜 **Structured `slog` + `/metrics`** endpoint, k6 load baseline
-- 🔜 **Admin/jobs API + source management dashboard**
-- 🔜 **Adapter coverage expansion** beyond the initial 5 after the infra cutover
+- Phase 1: core product plus edge and platform baseline
+- Phase 2: ops hardening
+- later roadmap: Rust, Python, hybrid repos, async jobs, report history,
+  broader adapter coverage, and PR/CI integrations
 
-Phase 2 items map row-for-row to the remaining hardening stories in [`implementation_plan_detailed.md`](implementation_plan_detailed.md). The phasing is about order, not scope.
+Primary planning docs:
 
-### Roadmap — after the committed plan
+- [`implementation_plan_mvp.md`](implementation_plan_mvp.md)
+- [`implementation_plan_detailed.md`](implementation_plan_detailed.md)
+- [`docs/roadmap.md`](docs/roadmap.md)
 
-- Phase 3: Rust first, then Python, plus hybrid repos on one schema and one report surface
-- Phase 4: async jobs, report history, and broader adapter coverage
-- Phase 5: confidence scoring, codemod handoff, and PR/CI integrations
+### Key files
 
-The long-form version lives in [`docs/roadmap.md`](docs/roadmap.md). Any future assistant layer stays off the current hot path and summarizes evidence rather than replacing it.
+- `apps/upgrade-scope/backend/internal/` — backend ingest, analysis, and API
+- `apps/upgrade-scope/functions/` — Pages Functions BFF and Access front door
+- `apps/upgrade-scope/frontend/src/App.tsx` — report UI
+- `docs/pitch.md` — product framing
+- `docs/demo.md` — interview walkthrough
 
-Whatever's finished by the interview is the delivered state. Whatever isn't is on the roadmap, reasoned, and I can walk through it.
+## App 2 - HN Watcher
 
----
+> Separate app for publishing the local Hacker News watcher archive as a static
+> Cloudflare Pages site.
 
-## Repo map
+This app is intentionally separate from Upgrade Scope. It shares repo tooling
+and the Cloudflare Pages Access helper package, but it is not part of the
+dependency-ingest, release-extraction, or impact-query runtime.
 
+### What it publishes
+
+Source of truth:
+
+- `~/.codex/automations/hackernews-watchers`
+
+Published archive surfaces:
+
+- latest day view
+- daily archive
+- thread notes
+- raw run history
+- `feed.xml`
+
+Excluded from publish output:
+
+- `memory.md`
+
+### How it works
+
+```text
+  ┌──────────────────────────────────────────────┐
+  │ Local watcher automation                     │
+  │ ~/.codex/automations/hackernews-watchers    │
+  │ writes: daily/, runs/, threads/, memory.md  │
+  └───────────────────────┬──────────────────────┘
+                          │
+                          │ publish-hn-watchers.sh
+                          ▼
+                ┌───────────────────────┐
+                │ fingerprint source    │  daily/*.md + runs/*.md + threads/*.md
+                │ compare cached sha256 │  skip if unchanged
+                └───────────┬───────────┘
+                            │
+                            │ npm run build
+                            ▼
+                ┌───────────────────────┐
+                │ apps/hn-watcher       │
+                │ sync-content.mjs      │
+                │ builds static archive │
+                │ excludes memory.md    │
+                └───────────┬───────────┘
+                            │
+                            │ wrangler pages deploy
+                            ▼
+                ┌───────────────────────┐
+                │ Cloudflare Pages      │
+                │ project: hn-watchers  │
+                │ Access at the edge    │
+                └───────────────────────┘
 ```
-fullstack/
-├── README.md                        ← you are here
-├── apps/
-│   ├── upgrade-scope/               ← main app: Pages front door + frontend + backend
-│   └── hn-watcher/                  ← separate Pages app for HN watcher publishing
-├── packages/
-│   └── edge-auth/                   ← shared Cloudflare Pages Access helper
-├── docs/
-│   ├── pitch.md                     ← problem + wedge + who it's for
-│   ├── demo.md                      ← 2-minute walkthrough script
-│   └── roadmap.md                   ← post-Phase-2 product roadmap
-├── implementation_plan_mvp.md       ← phased plan (Phase 1 + Phase 2)  ← FOLLOW THIS
-├── implementation_plan_detailed.md  ← the detailed execution backlog
-└── PREREQUISITES.md                 ← sprint 0 infra setup (done)
-```
 
-## HN publishing
+Mechanism summary:
 
-`apps/hn-watcher/` is intentionally separate from Upgrade Scope. It publishes the local Hacker News watcher archive and only shares repo tooling plus the Cloudflare Pages Access helper package.
+1. The watcher automation writes archive updates under
+   `~/.codex/automations/hackernews-watchers`.
+2. `scripts/publish-hn-watchers.sh` fingerprints `daily/`, `runs/`, and
+   `threads/` by file name, mtime, and size.
+3. If the fingerprint is unchanged, the publish pass exits immediately.
+4. When enabled, the publish script runs `git pull --ff-only github main`, but
+   only if the repo worktree is clean.
+5. `apps/hn-watcher/package.json` runs `sync-content.mjs` during
+   `npm run build`, so the static site is rebuilt from the archive source on
+   each publish pass.
+6. The deploy target is Cloudflare Pages project `hn-watchers`.
+7. `scripts/run-hn-publish-service.sh` is the launchd-safe wrapper. It uses a
+   lock directory to prevent concurrent runs and appends service logs to
+   `~/Library/Logs/hn-watchers-publish.log`.
 
-- source archive: `~/.codex/automations/hackernews-watchers`
-- published surfaces: latest day, daily archive, thread notes, raw runs, and `feed.xml`
-- auth model: Cloudflare Access at the Pages edge
-
-Local commands:
+### Local usage
 
 ```bash
 make hn-sync
 make hn-web
 make hn-build
+make hn-watcher-deploy
 ```
 
-Nothing in `apps/hn-watcher/` participates in the dependency-ingest, release-extraction, or impact-query paths for Upgrade Scope.
+Equivalent app-local usage:
 
-See [`apps/hn-watcher/README.md`](apps/hn-watcher/README.md) for the app-specific details.
+```bash
+cd apps/hn-watcher
+npm install
+npm run dev
+```
 
----
+You can override the watcher archive source for local builds:
 
-## Status
+```bash
+HN_WATCHERS_SOURCE_DIR=/path/to/archive npm run build
+```
 
-Current state: the core demo path is implemented locally in repo. Repo ingest, impact analysis, source-derived dependency/version selection, and the FTS fallback all work in the current codebase. Remaining work against the PRD is the richer tree-sitter-backed release/source extraction plan, verified production cutover to the Pages/Access front door, and the Phase 2 hardening pass.
+### Scheduled publish path
 
-Done:
-- Backend API scaffold, migrations, ingest, and impact join.
-- Live SPA/report UI for the upgrade flow.
-- Source-derived dependency detection and analyzable target version selection.
-- Release-note FTS fallback/search endpoint.
-- Cloudflare Pages BFF and Access middleware scaffolding.
+Install the local macOS `launchd` agent:
 
-Partial / todo:
-- Tree-sitter-backed release-note poller and structured extractor pipeline.
-- Tree-sitter-backed TS/JS symbol extraction.
-- Verified Cloudflare Pages + Pages Functions BFF + Access production front door cutover.
-- Verified K3s/Postgres/origin deployment evidence for the public demo path.
-- CI/CD, backups, metrics, and load baseline.
-- Incremental multi-hop upgrade analysis across intermediate versions, not just single-target matching.
-- Rust/Python/hybrid roadmap items.
+```bash
+make hn-watcher-agent-install
+```
+
+Current scheduled times:
+
+- `01:22`
+- `05:22`
+- `09:22`
+- `13:22`
+- `17:22`
+- `21:22`
+
+Operational notes:
+
+- the publish pass stays behind the writer and does not poll continuously
+- unchanged archives skip immediately
+- concurrent runs are locked out
+- logs land in:
+  - `~/Library/Logs/hn-watchers-publish.log`
+  - `~/Library/Logs/hn-watchers-publish.error.log`
+
+Uninstall:
+
+```bash
+make hn-watcher-agent-uninstall
+```
+
+### App-specific docs and code
+
+- [`apps/hn-watcher/README.md`](apps/hn-watcher/README.md)
+- `apps/hn-watcher/scripts/sync-content.mjs`
+- `scripts/publish-hn-watchers.sh`
+- `scripts/run-hn-publish-service.sh`
+
+## Shared Repo Components
+
+Shared building blocks:
+
+- `packages/edge-auth/` — shared Cloudflare Pages Access helper
+- `infra/tunnel/` — Cloudflare Tunnel configuration
+- `docs/` — product pitch, demo script, and roadmap
+- `PREREQUISITES.md` — machine and CLI setup notes
+
+Repo map:
+
+```text
+cloudflare-apps/
+├── README.md
+├── apps/
+│   ├── upgrade-scope/
+│   └── hn-watcher/
+├── packages/
+│   └── edge-auth/
+├── docs/
+├── implementation_plan_mvp.md
+├── implementation_plan_detailed.md
+└── PREREQUISITES.md
+```
 
 Built as an interview project in public. PRs and issues welcome.
