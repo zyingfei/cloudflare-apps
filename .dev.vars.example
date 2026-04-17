@@ -1,0 +1,11 @@
+ORIGIN_URL=http://127.0.0.1:8080
+BFF_SHARED_SECRET=replace-with-a-random-secret
+
+# Enable Access validation in Pages Functions by setting both values.
+# Leave them unset for local development if you want the middleware to bypass auth.
+CF_ACCESS_TEAM_DOMAIN=https://your-team.cloudflareaccess.com
+CF_ACCESS_AUD=your-access-application-audience
+
+# Machine-to-machine auth from Pages Functions to the protected origin.
+CF_ACCESS_CLIENT_ID=your-service-token-client-id
+CF_ACCESS_CLIENT_SECRET=your-service-token-client-secret

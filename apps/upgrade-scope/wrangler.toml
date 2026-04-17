@@ -1,0 +1,6 @@
+name = "upgrade-scope"
+compatibility_date = "2026-04-08"
+pages_build_output_dir = "./frontend/dist"
+
+# Preserve Access / BFF secrets that are managed in the Pages dashboard.
+keep_vars = true

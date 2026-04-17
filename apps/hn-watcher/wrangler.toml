@@ -1,0 +1,6 @@
+name = "hn-watchers"
+compatibility_date = "2026-04-09"
+pages_build_output_dir = "./dist"
+
+# Preserve the Access env vars that are managed in the Pages dashboard.
+keep_vars = true

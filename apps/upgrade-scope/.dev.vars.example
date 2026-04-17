@@ -1,0 +1,7 @@
+# Pages Functions local/runtime configuration. Keep real values out of version control.
+ORIGIN_URL=https://origin.example.internal
+CF_ACCESS_TEAM_DOMAIN=https://example.cloudflareaccess.com
+CF_ACCESS_AUD=example-access-audience
+CF_ACCESS_CLIENT_ID=example-access-client-id
+CF_ACCESS_CLIENT_SECRET=example-access-client-secret
+BFF_SHARED_SECRET=replace-with-long-random-secret
