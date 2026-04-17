@@ -1,0 +1,89 @@
+{
+  "date": "2026-04-09",
+  "change": "Add minimal Python/pypi urllib3 support and validate against oracle/oci-python-sdk",
+  "route_control_plane_status": {
+    "target": "<ssh-user>@<private-host>",
+    "cluster": "k3s",
+    "namespace": "app",
+    "deployment": "api",
+    "status": "reachable"
+  },
+  "worker_runtime_policy_status": {
+    "origin_url": "https://example.trycloudflare.com",
+    "auth_required": true,
+    "auth_path": "X-Context-Index-Bff-Token"
+  },
+  "change_summary": {
+    "ecosystem_added": "pypi",
+    "dependency_added": "urllib3",
+    "python_manifest_support": [
+      "requirements.txt",
+      "setup.py"
+    ],
+    "python_source_support": [
+      ".py import extraction",
+      "urllib3 dotted-reference extraction"
+    ]
+  },
+  "validation_gates": {
+    "backend_tests": "pass",
+    "remote_rollout": "pass",
+    "session_probe": {
+      "status": 200,
+      "authenticated": true,
+      "auth_type": "bff"
+    },
+    "oci_ingest": {
+      "status": 201,
+      "repo": "oracle/oci-python-sdk",
+      "snapshot_id": 62,
+      "files_parsed": 16746,
+      "symbols_count": 68664
+    },
+    "urllib3_detection": {
+      "status": "pass",
+      "matches": [
+        {
+          "manifest_path": "requirements.txt",
+          "declared_range": "==1.26.2; python_version < '3.10.0' | >=2.6.3; python_version >= '3.10.0'",
+          "available_versions": [
+            "2.6.3"
+          ]
+        },
+        {
+          "manifest_path": "setup.py",
+          "declared_range": "==1.26.2; python_version < '3.10.0' | >=2.6.3; python_version >= '3.10.0'",
+          "available_versions": [
+            "2.6.3"
+          ]
+        }
+      ],
+      "bad_setup_entries": []
+    },
+    "impact_report": {
+      "status": 200,
+      "dep": "urllib3",
+      "from": "1.26.2",
+      "to": "2.6.3",
+      "files_affected": 1,
+      "symbols_touched": 2,
+      "rows": [
+        {
+          "file": "src/oci/base_client.py",
+          "line": 175,
+          "symbol": "VerifiedHTTPSConnection"
+        },
+        {
+          "file": "src/oci/base_client.py",
+          "line": 178,
+          "symbol": "HTTPSConnection"
+        }
+      ]
+    }
+  },
+  "decision": "pass",
+  "rollback_readiness": {
+    "path": "rebuild previous backend image on b3 and restart deployment/api",
+    "scope": "app/api"
+  }
+}

@@ -1,0 +1,4 @@
+/feed.xml /feed.xml 200
+/data/* /data/:splat 200
+/assets/* /assets/:splat 200
+/* /index.html 200

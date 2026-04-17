@@ -1,0 +1,4 @@
+# Enable Access validation in Pages Functions by setting both values.
+# Leave them unset for local development if you want the middleware to bypass auth.
+CF_ACCESS_TEAM_DOMAIN=https://your-team.cloudflareaccess.com
+CF_ACCESS_AUD=your-access-application-audience

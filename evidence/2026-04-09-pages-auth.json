@@ -1,0 +1,33 @@
+{
+  "date": "2026-04-09",
+  "control_plane": {
+    "host": "<private-host>",
+    "user": "<ssh-user>",
+    "cluster": "k3s",
+    "status": "reachable"
+  },
+  "runtime_policy": {
+    "origin_auth": "require_auth=true",
+    "origin_bff_auth": "shared_secret",
+    "pages_front_door": "context-index.pages.dev",
+    "pages_user_auth": "cloudflare_access",
+    "access_team_domain": "https://example.cloudflareaccess.com",
+    "access_app_domain": "context-index.pages.dev",
+    "access_allowed_email": "owner@example.com",
+    "raw_origin": "example.trycloudflare.com"
+  },
+  "validation": {
+    "backend_go_test": "pass",
+    "frontend_build": "pass",
+    "raw_origin_session_with_secret": "authenticated=true",
+    "raw_origin_repos_with_secret": 201,
+    "raw_origin_repos_without_secret": 401,
+    "pages_root_without_login": 302,
+    "pages_session_without_login": 302,
+    "pages_access_redirect_host": "example.cloudflareaccess.com"
+  },
+  "rollback": {
+    "origin": "kubectl rollout undo deploy/api -n app",
+    "pages": "redeploy previous Pages deployment from project history"
+  }
+}

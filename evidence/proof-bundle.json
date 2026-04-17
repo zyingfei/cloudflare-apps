@@ -1,0 +1,34 @@
+{
+  "artifacts": [
+    {
+      "bytes": 1244,
+      "mtime": "2026-04-09T10:05:05.053950+00:00",
+      "path": "evidence/2026-04-09-hn-watchers-pages.json",
+      "sha256": "de96f3bec3830c26ece23badeb79e014010183694e8e64cea560c9c24876bb47"
+    },
+    {
+      "bytes": 1112,
+      "mtime": "2026-04-09T08:49:18.150807+00:00",
+      "path": "evidence/2026-04-09-pages-auth.json",
+      "sha256": "5cea5e3f9ad6e0cc068902c9c3ab9170451b1121faff57ff60c3d7aaf05286a1"
+    },
+    {
+      "bytes": 2338,
+      "mtime": "2026-04-09T09:30:56.333999+00:00",
+      "path": "evidence/2026-04-09-python-urllib3-demo.json",
+      "sha256": "7817a3abe0cc4168d6abebdb1202cf0a5d1e3c11183612101b62ef46bf355a76"
+    },
+    {
+      "bytes": 634,
+      "mtime": "2026-04-09T09:31:01.576489+00:00",
+      "path": "evidence/proof-bundle.json",
+      "sha256": "59f0b464614eb3935e83d62cfd03db712d66453954dd28cf9fa849cfaa282079"
+    }
+  ],
+  "count": 4,
+  "generated_at": "2026-04-09T10:05:10.899494+00:00",
+  "patterns": [
+    "evidence/**/*"
+  ],
+  "root": "<workspace-root>"
+}

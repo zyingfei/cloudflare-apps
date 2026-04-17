@@ -1,0 +1,6 @@
+dist
+node_modules
+.cache
+public/data
+public/feed.xml
+tsconfig.tsbuildinfo
