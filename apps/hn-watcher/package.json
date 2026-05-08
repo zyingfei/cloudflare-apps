@@ -14,7 +14,7 @@
   },
   "dependencies": {
     "@cloudflare/pages-plugin-cloudflare-access": "^1.0.5",
-    "react": "^19.2.5",
+    "react": "^19.2.6",
     "react-dom": "^19.2.5",
     "react-router-dom": "^6.30.1"
   },
