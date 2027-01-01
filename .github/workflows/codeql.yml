@@ -11,11 +11,11 @@
 #
 name: "CodeQL Advanced"
 
+# Builds run locally first. GitHub runs this once after a merge to main, or when it is started by hand.
 on:
   push:
     branches: [ "main" ]
-  pull_request:
-    branches: [ "main" ]
+  workflow_dispatch:
   schedule:
     - cron: '34 22 * * 6'
 

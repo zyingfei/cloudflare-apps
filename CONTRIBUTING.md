@@ -17,6 +17,7 @@
 - Upgrade Scope frontend: `npm run build` in `apps/upgrade-scope/frontend`
 - HN watcher: `npm run build` in `apps/hn-watcher`
 - Backend: `GOCACHE=/tmp/go-build-cache go test ./...` in `apps/upgrade-scope/backend`
+- Build locally first. Pull requests start no build on GitHub: CodeQL runs once after a merge to `main`, on its weekly schedule, or by hand.
 
 ## Cloudflare and Secrets
 
